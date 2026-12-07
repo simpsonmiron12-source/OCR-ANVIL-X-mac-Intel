@@ -1,0 +1,15 @@
+# Never upload local builds, debug output, sample packs, or credentials.
+/build/
+/dist/
+/.venv/
+/__pycache__/
+*.py[cod]
+*.log
+.env
+*.p12
+*.p8
+*.mobileprovision
+*.key
+*.pem
+*.zip
+.DS_Store

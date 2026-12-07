@@ -1,0 +1,71 @@
+name: OCR ANVIL X macOS Cloud Build
+run-name: "ANVIL X ${{ inputs.arch }} / ${{ inputs.request_id }}"
+on:
+  workflow_dispatch:
+    inputs:
+      arch:
+        description: Native CPU architecture
+        required: true
+        type: choice
+        options:
+          - arm64
+          - x86_64
+      request_id:
+        description: Unique ID identifying this build
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  build:
+    name: "macOS ${{ inputs.arch }}"
+    runs-on: ${{ inputs.arch == 'arm64' && 'macos-15' || 'macos-15-intel' }}
+    timeout-minutes: 90
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v4
+      - name: Verify native architecture
+        shell: bash
+        env:
+          EXPECT_ARCH: ${{ inputs.arch }}
+        run: |
+          set -euo pipefail
+          echo "Running on $(uname -m)"
+          test "$(uname -m)" = "$EXPECT_ARCH"
+          cmake --version
+          xcodebuild -version
+      - name: Install Ninja when necessary
+        shell: bash
+        run: |
+          if ! command -v ninja >/dev/null 2>&1; then brew install ninja; fi
+      - name: Build AU, VST3, standalone app and unsigned PKG
+        shell: bash
+        env:
+          EXPECT_ARCH: ${{ inputs.arch }}
+        run: bash scripts/build_mac.sh "$EXPECT_ARCH"
+      - name: Verify generated artifacts
+        shell: bash
+        env:
+          EXPECT_ARCH: ${{ inputs.arch }}
+        run: |
+          set -euo pipefail
+          BASE="dist/macOS/v0.17.7/$EXPECT_ARCH"
+          test -d "$BASE/VST3/OCR ANVIL X.vst3"
+          test -d "$BASE/AU/OCR ANVIL X.component"
+          test -d "$BASE/Standalone/OCR ANVIL X.app"
+          test -f "$BASE/Installer/OCR_ANVIL_X_0.17.7_${EXPECT_ARCH}_UNSIGNED.pkg"
+      - name: Archive bundles without losing macOS permissions
+        shell: bash
+        env:
+          EXPECT_ARCH: ${{ inputs.arch }}
+        run: |
+          set -euo pipefail
+          tar -czf "OCR_ANVIL_X_macOS_${EXPECT_ARCH}_v0.17.7.tar.gz" \
+            -C "dist/macOS/v0.17.7/$EXPECT_ARCH" VST3 AU Standalone Installer BUILD_INFO.txt
+      - name: Upload macOS deliverables
+        uses: actions/upload-artifact@v4
+        with:
+          name: OCR-ANVIL-X-macOS-${{ inputs.arch }}-${{ inputs.request_id }}
+          path: OCR_ANVIL_X_macOS_${{ inputs.arch }}_v0.17.7.tar.gz
+          if-no-files-found: error
+          retention-days: 30
